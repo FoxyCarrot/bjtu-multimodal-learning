@@ -1,5 +1,6 @@
 """Model-free regression tests. All writes are inside a temporary directory."""
 import json
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,7 @@ from io import StringIO
 import numpy as np
 import pymupdf
 
-from library.index import connect, index, save, search, pdf_pages
+from library.index import connect, index, save, search, pdf_pages, stats
 from library.organize import organize, parse_topics
 from main import parser, run
 
@@ -89,6 +90,57 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue()), [str(self.paper)])
         self.assertIn("&lt;script&gt;", dest.read_text(encoding="utf8"))
         self.assertIn("new.pdf#page=1", dest.read_text(encoding="utf8"))
+
+    @patch("library.ranking.embed_text", return_value=np.array([[0., 1.]]))
+    def test_legacy_index_upgrades_without_reencoding(self, _):
+        old = self.root / "legacy.sqlite3"
+        with sqlite3.connect(old) as legacy:
+            legacy.execute("CREATE TABLE parts(path TEXT,page INTEGER,body TEXT,vec BLOB)")
+            vector = np.array([0., 1.], dtype="<f4").tobytes()
+            legacy.execute("INSERT INTO parts VALUES(?,?,?,?)",
+                           (str(self.paper), 1, "Object Detection", vector))
+        legacy.close()
+        con = connect(old)
+        self.addCleanup(con.close)
+        meta = self.paper.stat()
+        con.execute("INSERT INTO files VALUES(?,?,?,?)",
+                    (str(self.paper), "paper", meta.st_size, meta.st_mtime_ns))
+        self.assertEqual(con.execute("SELECT folded,vec FROM parts").fetchone(),
+                         ("object detection", vector))
+        self.assertEqual(search(con, "paper", "目标检测", 1)[0]["score"], 1.02167)
+
+    @patch("library.index.SEARCH_BATCH", 1)
+    @patch("library.ranking.embed_text", return_value=np.array([[0., 1.]]))
+    def test_first_passage_prior_crosses_batch_boundary(self, _):
+        self.seed()
+        hit, = search(self.con, "paper", "x", 10)
+        self.assertEqual((hit["page"], hit["score"]), (2, 0.8))
+
+    def test_stats_without_model(self):
+        self.seed()
+        self.assertEqual(stats(self.con), {"papers": 1, "pages": 2, "chunks": 2, "images": 0})
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(run(parser().parse_args(["stats", "--json"]), self.con), 0)
+        self.assertEqual(json.loads(out.getvalue()), stats(self.con))
+
+    @patch("library.ranking.embed_text", return_value=np.array([[0., 1.]]))
+    def test_multiple_queries_keep_order(self, _):
+        self.seed()
+        args = parser().parse_args(["search_paper", "first", "second", "--json", "--files-only"])
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(run(args, self.con), 0)
+        self.assertEqual(json.loads(out.getvalue()),
+                         [{"query": q, "results": [str(self.paper)]} for q in ("first", "second")])
+
+    def test_multiple_queries_do_not_overwrite_report(self):
+        path = self.root / "out.html"
+        path.write_text("original", encoding="utf8")
+        args = parser().parse_args(["search_image", "a", "b", "--html", str(path)])
+        with self.assertRaises(ValueError):
+            run(args, self.con)
+        self.assertEqual(path.read_text(encoding="utf8"), "original")
 
     def test_topic_symlink(self):
         try:

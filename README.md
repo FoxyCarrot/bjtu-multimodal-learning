@@ -4,8 +4,14 @@
 
 | 作业 | 内容 | 入口 |
 | --- | --- | --- |
-| 一 | 基于 CLIP 的噪声标签检测与纠正 | [代码与复现](assignment1/) · [报告](assignment1/report.pdf) · [结果](assignment1/noisy_labels.csv) |
+| 一 | 基于 CLIP 的噪声标签检测与纠正 | [代码与复现](assignment1/README.md) · [报告](assignment1/report.pdf) · [结果](assignment1/noisy_labels.csv) |
 | 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [截图与实验记录](#demo) |
+
+## 作业一 · 噪声标签检测
+
+在 441 张图像和 97 个类别上，按 CLIP 最高得分与原标签得分之差筛出 50 张候选图。结合视觉近邻复核，最终 49 张采用首选类别，1 张由和服改为障子门。详见[评分明细](assignment1/scores.csv)和[对照实验](assignment1/compare.py)。
+
+两次作业分别安装依赖。作业一在 `assignment1/` 内运行，作业二从仓库根目录运行。
 
 ## 作业二 · 本地文献与图像管理助手
 
@@ -31,6 +37,7 @@ python main.py --help
 ```bash
 python main.py index_papers data/papers
 python main.py index_images data/coco128/images/train2017
+python main.py stats --json
 python main.py search_paper "Transformer 的核心架构是什么？" --top-k 3
 python main.py search_image "在雪地里滑雪的人" -k 6 --html data/demo/images.html
 ```
@@ -44,6 +51,15 @@ python main.py search_paper "目标检测算法" -k 3 --html data/demo/papers.ht
 python main.py search_paper "用强化学习玩游戏" --files-only --json
 python main.py search_image "厨房里的冰箱" --files-only
 ```
+
+多次检索时，可以在一条命令里传入多个问题，复用同一个模型。批量模式下，`--json` 按输入顺序返回含 `query` 和 `results` 的记录。单个问题仍直接返回结果列表。导出 HTML 时每次使用一个问题。
+
+```bash
+python main.py search_paper "目标检测算法" "图像分类中的残差连接" "用强化学习玩游戏" -k 1 --files-only --json
+python main.py search_image "在雪地里滑雪的人" "厨房里的冰箱" -k 2 --json
+```
+
+`python main.py stats` 显示索引中的论文数、有效页数、文本片段数和图片数，无需加载模型。手动移动或删除文件后，重新扫描原目录即可刷新统计。
 
 索引默认写入 `.cache/library.sqlite3`，其中包含原文片段和本地路径。需要隔离不同资料库时，在子命令前给出 `--db`，导入和查询须用同一个文件。
 
@@ -73,7 +89,7 @@ python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/
 | 论文检索 | 中文专业词用小型词表补充英文检索词，融合原问题与扩展词向量。片段得分由余弦相似度、词项命中和引用或密集数字惩罚组成。按最佳片段 80%、首段 20% 排序，减少只在参考文献中提到主题的误匹配。 |
 | 主题分类 | 优先提取前两个有效文本页中的摘要，与各主题描述比较余弦相似度。CV、NLP、RL、Multimodal、Generative、Robotics 有内置释义，其他主题直接用输入的文本。每篇只选一个主题，跨领域论文建议预览后再移动。 |
 | 图像检索 | [Chinese-CLIP ViT-B/16](https://huggingface.co/OFA-Sys/chinese-clip-vit-base-patch16) 将图片和中文查询编码为 512 维单位向量，按余弦相似度降序排列。 |
-| 存储 | SQLite 保存路径、文件状态、文本与特征，NumPy 做精确向量比较。查询时将对应向量载入内存，适合课程规模的本地库。 |
+| 存储 | SQLite 保存路径、文件状态、文本与特征，NumPy 做精确向量比较。每批比较 256 个向量，跨批保留每篇论文的最佳命中。文本归一化和引用惩罚在建库时完成。旧索引首次打开时自动补齐缓存，无需重新编码。 |
 
 不同检索方式的分数不能直接比较，也不能解释为正确概率。图片搜索只按相关度排序，即使没有完全匹配的图片也会返回近似结果。
 
@@ -101,10 +117,21 @@ python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/
 
 ![中文查询返回的图片及相似度](docs/images.png)
 
+#### 检索耗时
+
+在同一台 Mac 上使用上述 50 篇论文，预热一次后依次执行 8 个问题，每个问题查询 3 次，取 24 次查询的中位数。不计入首次加载模型、下载或建库时间。
+
+| 版本 | 论文查询中位耗时 | 本地索引大小（含图片） |
+| --- | ---: | ---: |
+| [合并版](https://github.com/FoxyCarrot/bjtu-multimodal-learning/tree/e3014c61098801dffd3021bd90d2ff804a3b65bf) | 506 ms | 22 MiB |
+| 分批检索和文本缓存 | 61 ms | 35 MiB |
+
+这 8 个问题的前 5 条结果在文件、页码、片段及输出得分上均一致。用 `python benchmark.py` 在本地已建好的索引上复测。机器、文献版本和索引规模都会影响耗时。
+
 ### 6. 测试
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-回归测试使用临时目录和可控向量，无需下载模型。覆盖增量索引、失效路径、同篇去重、损坏文件、归档预览、同名冲突、重复整理和输出转义。真实模型的运行示例见上文。
+作业一测试核对纠错清单与评分明细。作业二测试使用临时目录和可控向量，无需下载模型。覆盖增量索引、失效路径、同篇去重、损坏文件、归档预览、同名冲突、重复整理和输出转义。真实模型的运行示例见上文。

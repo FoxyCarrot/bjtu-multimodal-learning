@@ -23,3 +23,5 @@ chroma_db/
 *.pt
 *.safetensors
 *.zip
+# 作业一的复现实验输出
+assignment1/runs/

@@ -18,11 +18,19 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install setuptools==68.0.0 wheel==0.43.0
 python -m pip install --no-build-isolation -r requirements.txt
-python detect.py
-python compare.py
+python detect.py --compare
 ```
 
 首次运行会下载 [OpenAI CLIP](https://github.com/openai/CLIP) ViT-B/16 权重，约 335 MiB。程序依次尝试 CUDA、Apple MPS 和 CPU。不同设备的浮点结果可能略有差异。
 
-- [detect.py](detect.py) 生成两份 CSV。纠错清单按分差降序排列，`filename` 保留扩展名，`true_label` 保留完整英文类别及同义词。评分明细中的 `selected=1` 对应入选图像。
-- [compare.py](compare.py) 比较三种文本输入、五个复核阈值和两种投票规则，在终端显示结果。
+默认在 `runs/` 写入两份 CSV，保留仓库中的提交结果。指定 `--data-dir` 可以直接使用其他目录下的课程数据，指定 `--output-dir` 可以另存复现结果。
+
+```bash
+python detect.py --data-dir /path/to/Experiment1 --output-dir runs/check --compare
+```
+
+- [detect.py](detect.py) 单独运行时只做检测。加入 `--compare` 后，检测和对照实验共享一次模型加载和 441 张图片的编码，单句式向量直接取自四句式中的第一种。
+- [compare.py](compare.py) 可独立运行，比较三种文本输入、五个复核阈值和两种投票规则，只在终端显示结果。
+- `noisy_labels.csv` 按分差降序排列。`filename` 保留扩展名，`true_label` 保留完整英文类别及同义词。`scores.csv` 中的 `selected=1` 表示该图入选纠错清单。
+
+本机用合并命令重新运行后，两份 CSV 与仓库中的文件逐字节一致。仅核对现有结果时，可在仓库根目录运行 `python -m unittest discover -s tests -p test_submission.py`，无需模型和图片。

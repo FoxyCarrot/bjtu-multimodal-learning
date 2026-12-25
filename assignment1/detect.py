@@ -1,4 +1,5 @@
 """实验一：用 CLIP 发现图像与标注不一致的样本。"""
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -17,31 +18,42 @@ TEMPLATES = ("a photo of a {}.", "a close-up photo of a {}.",
              "a photo of the {}.", "a photo of a small {}.")
 
 
-def load_data():
-    rows = json.loads((DATA / "experiment_1_infos.json").read_text(encoding="utf-8"))
+def load_data(data_dir):
+    rows = json.loads((data_dir / "experiment_1_infos.json").read_text(encoding="utf-8"))
     names = [r["filename"] for r in rows]
     classes = sorted({r["annotation_cls"] for r in rows})
     if len(names) != 441 or len(set(names)) != 441 or len(classes) != 97:
         raise ValueError("请检查实验数据，应有 441 个不同文件名和 97 个类别。")
-    labels = torch.tensor([classes.index(r["annotation_cls"]) for r in rows])
+    with ZipFile(data_dir / "Experiment1_Image.zip") as archive:
+        missing = {"Experiment1_Image/" + name for name in names} - set(archive.namelist())
+        if missing:
+            raise ValueError(f"图片压缩包缺少 {len(missing)} 张图片，例如 {min(missing)}")
+    ids = {c: i for i, c in enumerate(classes)}
+    labels = torch.tensor([ids[r["annotation_cls"]] for r in rows])
     return names, classes, labels
 
 
 @torch.no_grad()
-def encode(names, classes):
+def encode(names, classes, data_dir, compare=False):
     device = "cuda" if torch.cuda.is_available() else (
         "mps" if torch.backends.mps.is_available() else "cpu")
     print(f"CLIP ViT-B/16  |  {device}  |  {len(classes)} 类", flush=True)
     model, preprocess = clip.load("ViT-B/16", device="cpu", jit=False)
     model = model.eval().to(device)
 
+    # 对照实验中的单句式向量就是四句式的第一列。
     prompts = [t.format(c) for c in classes for t in TEMPLATES]
     tokens = clip.tokenize(prompts)
     text = torch.cat([model.encode_text(b.to(device)).cpu() for b in tokens.split(BATCH)])
-    text = F.normalize(text).reshape(len(classes), len(TEMPLATES), -1).mean(1)
+    text = F.normalize(text).reshape(len(classes), len(TEMPLATES), -1)
+    variants = {"四句式": F.normalize(text.mean(1))}
+    if compare:
+        bare = clip.tokenize(classes)
+        vectors = [model.encode_text(b.to(device)).cpu() for b in bare.split(BATCH)]
+        variants = {"类别名": F.normalize(torch.cat(vectors)), "单句式": text[:, 0], **variants}
 
     features = []
-    with ZipFile(DATA / "Experiment1_Image.zip") as archive:
+    with ZipFile(data_dir / "Experiment1_Image.zip") as archive:
         for start in range(0, len(names), BATCH):
             batch = []
             for name in names[start:start + BATCH]:
@@ -50,16 +62,21 @@ def encode(names, classes):
             features.append(model.encode_image(torch.stack(batch).to(device)).cpu())
             print(f"\r已编码 {start + len(batch)}/{len(names)}", end="", flush=True)
     print()
-    return F.normalize(torch.cat(features)), F.normalize(text)
+    return F.normalize(torch.cat(features)), variants
 
 
-def detect(names, classes, labels, images, text):
+def rank(images, text, labels):
     # 对所有类别计算余弦相似度，按最佳类别相对原标签的优势排序。
     scores = images @ text.T
     values, best = scores.topk(2, dim=1)
     original = scores[torch.arange(len(labels)), labels]
     gap = values[:, 0] - original
     order = gap.argsort(descending=True, stable=True)
+    return values, best, gap, order, original
+
+
+def detect(names, classes, labels, images, ranking):
+    values, best, gap, order, original = ranking
     candidates, reference = order[:K], order[K:]
     if gap[candidates[-1]] <= 0:
         raise ValueError("原标签与首选类别不一致的图片不足 50 张，请检查模型和数据。")
@@ -86,7 +103,7 @@ def detect(names, classes, labels, images, text):
             "selected": int(selected), "final_label": classes[final],
             "neighbor_labels": " | ".join(classes[j] for j in votes)
         })
-    return output, audit
+    return output, audit, neighbors
 
 
 def write_csv(path, rows):
@@ -96,14 +113,33 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def main():
-    names, classes, labels = load_data()
-    images, text = encode(names, classes)
-    results, audit = detect(names, classes, labels, images, text)
-    write_csv(ROOT / "noisy_labels.csv", results)
-    write_csv(ROOT / "scores.csv", audit)
-    print(f"已输出 {len(results)} 条纠错记录。第 {K}、{K+1} 名差值分别为 "
-          f"{audit[K-1]['gap']}、{audit[K]['gap']}。")
+def main(*, compare_only=False):
+    parser = argparse.ArgumentParser(description="CLIP 噪声检测与对照实验")
+    parser.add_argument("--data-dir", type=Path, default=DATA, help="课程 Experiment1 目录")
+    if not compare_only:
+        parser.add_argument("--output-dir", type=Path, default=ROOT / "runs",
+                            help="结果目录，默认 assignment1/runs")
+        parser.add_argument("--compare", action="store_true", help="同时输出对照实验")
+    args = parser.parse_args()
+    compare = compare_only or args.compare
+    data_dir = args.data_dir.expanduser()
+    try:
+        names, classes, labels = load_data(data_dir)
+    except (OSError, ValueError, KeyError) as exc:
+        parser.error(f"请检查 --data-dir 和课程数据：{exc}")
+    images, variants = encode(names, classes, data_dir, compare=compare)
+    rankings = {key: rank(images, text, labels) for key, text in variants.items()}
+    results, audit, neighbors = detect(names, classes, labels, images, rankings["四句式"])
+    if not compare_only:
+        out = args.output_dir.expanduser()
+        out.mkdir(parents=True, exist_ok=True)
+        write_csv(out / "noisy_labels.csv", results)
+        write_csv(out / "scores.csv", audit)
+        print(f"已输出 {len(results)} 条纠错记录至 {out}。第 {K}、{K+1} 名差值分别为 "
+              f"{audit[K-1]['gap']}、{audit[K]['gap']}。")
+    if compare:
+        from compare import show_comparison
+        show_comparison(names, classes, labels, rankings, neighbors, K)
 
 
 if __name__ == "__main__":

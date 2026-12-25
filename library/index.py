@@ -1,14 +1,16 @@
 """Persistent, file-level incremental indexing and exact cosine search."""
 from pathlib import Path
+import heapq
 import re
 import sqlite3
 import sys
 
 import numpy as np
 from PIL import Image, ImageOps
-from .ranking import paper_scores, snippet
+from .ranking import prepare_passage, prepare_query, snippet, term_bonus
 from .encoders import embed_images, embed_text, text_backend
 
+SEARCH_BATCH = 256
 EXTENSIONS = {"paper": {".pdf"}, "image": {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}}
 
 
@@ -21,10 +23,37 @@ def connect(db):
             path TEXT PRIMARY KEY, kind TEXT, size INTEGER, modified INTEGER);
         CREATE TABLE IF NOT EXISTS parts(
             path TEXT REFERENCES files(path) ON DELETE CASCADE ON UPDATE CASCADE,
-            page INTEGER, body TEXT, vec BLOB);
+            page INTEGER, body TEXT, vec BLOB, folded TEXT, penalty REAL);
         CREATE INDEX IF NOT EXISTS parts_by_path ON parts(path);
     """)
+    if "folded" not in {r[1] for r in con.execute("PRAGMA table_info(parts)")}:
+        # Existing embeddings remain valid. Backfill the cached lexical features
+        # in one transaction so interrupted upgrades can be retried safely.
+        with con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("ALTER TABLE parts ADD COLUMN folded TEXT")
+            con.execute("ALTER TABLE parts ADD COLUMN penalty REAL")
+            last = 0
+            while True:
+                rows = con.execute(
+                    "SELECT rowid,body FROM parts WHERE rowid>? AND page IS NOT NULL "
+                    "ORDER BY rowid LIMIT 256", (last,)).fetchall()
+                if not rows:
+                    break
+                con.executemany("UPDATE parts SET folded=?,penalty=? WHERE rowid=?",
+                                [(*prepare_passage(body), i) for i, body in rows])
+                last = rows[-1][0]
     return con
+
+
+def stats(con):
+    counts = dict(con.execute("SELECT kind,count(*) FROM files GROUP BY kind"))
+    pages, chunks = con.execute("""
+        SELECT count(*),coalesce(sum(n),0) FROM (
+            SELECT count(*) AS n FROM parts WHERE page IS NOT NULL GROUP BY path,page
+        )""").fetchone()
+    return dict(papers=counts.get("paper", 0), images=counts.get("image", 0),
+                pages=pages, chunks=chunks)
 
 
 def scan(root, kind):
@@ -66,9 +95,12 @@ def save(con, path, kind, parts, vectors, stat):
         con.execute("DELETE FROM files WHERE path=?", (str(path),))
         con.execute("INSERT INTO files VALUES(?,?,?,?)",
                     (str(path), kind, stat.st_size, stat.st_mtime_ns))
-        con.executemany("INSERT INTO parts VALUES(?,?,?,?)",
-                        [(str(path), pg, text, vec.astype('<f4').tobytes())
-                         for (pg, text), vec in zip(parts, vectors, strict=True)])
+        records = []
+        for (page, body), vec in zip(parts, vectors, strict=True):
+            features = prepare_passage(body) if page is not None else (None, None)
+            records.append((str(path), page, body, vec.astype("<f4").tobytes(), *features))
+        con.executemany("INSERT INTO parts(path,page,body,vec,folded,penalty) "
+                        "VALUES(?,?,?,?,?,?)", records)
 
 
 def load_image(path):
@@ -123,30 +155,55 @@ def index(con, root, kind):
 
 
 def search(con, kind, query, limit):
-    rows = con.execute("""SELECT path,page,body,vec FROM parts JOIN files USING(path)
-                          WHERE kind=? ORDER BY path,page""", (kind,)).fetchall()
-    if not rows:
+    cursor = con.execute("""
+        SELECT parts.rowid,path,folded,penalty,vec,size,modified
+        FROM parts JOIN files USING(path) WHERE kind=?
+        ORDER BY path,page,parts.rowid""", (kind,))
+    batch = cursor.fetchmany(SEARCH_BATCH)
+    if not batch:
         return []
-    vectors = np.stack([np.frombuffer(r[3], dtype="<f4") for r in rows])
-    scores = (paper_scores(query, rows, vectors) if kind == "paper"
-              else vectors @ embed_images(query=query)[0])
-    hits, seen = [], set()
-    for i in scores.argsort()[::-1]:
-        path, page, text, _ = rows[i]
-        if path in seen:
-            continue
-        seen.add(path)
-        try:
-            stat = Path(path).stat()
-        except OSError:
-            continue
-        if not con.execute("SELECT 1 FROM files WHERE path=? AND size=? AND modified=?",
-                           (path, stat.st_size, stat.st_mtime_ns)).fetchone():
-            continue
-        hit = {"path": path, "score": round(float(scores[i]), 5)}
-        if page:
+    if kind == "paper":
+        query_vector, patterns = prepare_query(query)
+    else:
+        query_vector = embed_images(query=query)[0]
+
+    # Keep the first and the best score across batch boundaries. Only fetch
+    # original text for the returned hits, never for every passage in memory.
+    best = {}
+    previous = None
+    while batch:
+        vectors = np.stack([np.frombuffer(r[4], dtype="<f4") for r in batch])
+        for row, dense in zip(batch, vectors @ query_vector):
+            rowid, path, body, penalty, _, size, modified = row
+            score = float(dense)
+            if kind == "paper":
+                score += term_bonus(body, patterns) - penalty
+                if path != previous:
+                    first = score
+                score = 0.8 * score + 0.2 * first
+            previous = path
+            if path not in best or score > best[path][0]:
+                best[path] = score, rowid, size, modified
+        batch = cursor.fetchmany(SEARCH_BATCH)
+
+    def current_files():
+        for path, (score, rowid, size, modified) in best.items():
+            try:
+                stat = Path(path).stat()
+            except OSError:
+                continue
+            if (stat.st_size, stat.st_mtime_ns) == (size, modified):
+                yield score, path, rowid
+
+    hits = []
+    for score, path, rowid in heapq.nlargest(limit, current_files()):
+        hit = {"path": path, "score": round(score, 5)}
+        if kind == "paper":
+            part = con.execute("SELECT page,body FROM parts WHERE rowid=? AND path=?",
+                               (rowid, path)).fetchone()
+            if part is None:  # A concurrent archive operation moved the file.
+                continue
+            page, text = part
             hit.update(page=page, snippet=snippet(text, query))
         hits.append(hit)
-        if len(hits) == limit:
-            break
     return hits

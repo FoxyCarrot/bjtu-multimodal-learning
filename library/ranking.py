@@ -32,30 +32,34 @@ def keywords(query):
     return list(dict.fromkeys(words))
 
 
-def paper_scores(query, rows, vectors):
+def prepare_passage(text):
+    """Compute query-independent signals only when a passage enters the index."""
+    body = unicodedata.normalize("NFKC", text).lower()
+    citations = len(re.findall(r"\b(?:19|20)\d{2}[a-z]?\b", body))
+    references = (citations >= 5 or body.count("arxiv:") >= 3
+                  or body.count("in proceedings") >= 2
+                  or len(re.findall(r"\[\d+\]\s+[A-Z]", text)) >= 4)
+    numeric = sum(ch.isdigit() for ch in text) > len(text) * 0.23
+    return body, 0.055 if references or numeric else 0.0
+
+
+def prepare_query(query):
     words = keywords(query)
     queries = [query]
     if words and re.search(r"[\u4e00-\u9fff]", query):
         queries.append(" ".join(words))
     q = embed_text(queries, query=True).mean(axis=0)
-    q /= np.linalg.norm(q)
-    dense = vectors @ q
-    boosts = []
-    front = {}
-    for i, (path, page, text, _) in enumerate(rows):
-        body = unicodedata.normalize("NFKC", text).lower()
-        coverage = sum(min(3, len(re.findall(r"\b" + re.escape(word) + r"\b", body))) for word in words) / (3 * max(1, len(words)))
-        # A list of citations can contain many matching titles but little useful prose.
-        citations = len(re.findall(r"\b(?:19|20)\d{2}[a-z]?\b", body))
-        reference_list = (citations >= 5 or body.count("arxiv:") >= 3
-                          or body.count("in proceedings") >= 2
-                          or len(re.findall(r"\[\d+\]\s+[A-Z]", text)) >= 4)
-        numeric = sum(ch.isdigit() for ch in text) > len(text) * 0.23
-        penalty = 0.055 if reference_list or numeric else 0.
-        boosts.append(0.065 * coverage - penalty)
-        front.setdefault(path, i)
-    local = dense + np.array(boosts)
-    return 0.80 * local + 0.20 * local[[front[r[0]] for r in rows]]
+    patterns = [(word, re.compile(r"\b" + re.escape(word) + r"\b")) for word in words]
+    return q / np.linalg.norm(q), patterns
+
+
+def term_bonus(body, patterns):
+    if not patterns:
+        return 0.0
+    # Most passages have no match. Avoid running a regex over all of them.
+    matches = sum(min(3, len(regex.findall(body)))
+                  for word, regex in patterns if word in body)
+    return 0.065 * (matches / (3 * len(patterns)))
 
 
 def snippet(text, query, width=340):
