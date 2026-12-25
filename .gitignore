@@ -1,0 +1,25 @@
+# 本机环境
+.DS_Store
+._*
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+# 本地数据、模型和检索索引
+data/
+datasets/
+Experiment1/
+coco128/
+models_cache/
+.cache/
+chroma_db/
+*.sqlite3
+*.pt
+*.safetensors
+*.zip
