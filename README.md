@@ -1,10 +1,108 @@
 # 多模态机器学习 · 2026
 
-北京交通大学《多模态机器学习》课程大作业
+北京交通大学《多模态机器学习》课程项目
 
-| 作业 | 内容 | 仓库布局 |
+| 作业 | 内容 | 入口 |
 | --- | --- | --- |
-| 一 · 噪声标签检测与纠正 | 利用 CLIP 对 441 张图像进行图文匹配，找出 50 张疑似错标图像并修正类别。 | `assignment1/`，包含代码、报告和结果文件 |
-| 二 · 本地文献与图像管理助手 | 支持论文语义检索、单篇分类、批量归档和以文搜图。 | 根目录 `main.py` 作为统一命令行入口 |
+| 一 | 基于 CLIP 的噪声标签检测与纠正 | 材料另行整理 |
+| 二 | 本地文献与图像管理助手 | [main.py](main.py) |
 
-仓库已初始化，两次作业的提交材料待上传。
+## 作业二 · 本地文献与图像管理助手
+
+在本地建立 PDF 和图片索引。输入中文问题可以查找英文论文、定位页码和原文片段，也可以用中文描述搜索图片。需要整理资料时，程序可对单篇或整个目录的论文按自定义主题分类、移动并更新索引。
+
+### 1. 安装与数据准备
+
+在仓库根目录使用 Python 3.11。下列命令适用于 macOS 和 Linux，Windows PowerShell 的激活命令为 `.venv\Scripts\Activate.ps1`。
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py --help
+```
+
+将可提取文本的 PDF 放入 `data/papers/`。本次实验使用课程附件列出的 50 篇 arXiv 论文和 [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip) 的 128 张照片。将图片压缩包解压到 `data/`，无需导入 labels。也可把示例路径换成自己的资料目录。原始数据和模型权重不随仓库分发。
+
+第一次使用论文或图片功能时，程序分别从 Hugging Face 下载对应模型，合计约 1.2 GB。推理和检索均在本机进行，无需 API 密钥。设备优先级为 CUDA、Apple MPS、CPU。若需要强制使用 CPU，可设置环境变量 `MML_DEVICE=cpu`。模型缓存完整后可设置 `HF_HUB_OFFLINE=1` 离线运行。
+
+### 2. 导入与查询
+
+```bash
+python main.py index_papers data/papers
+python main.py index_images data/coco128/images/train2017
+python main.py search_paper "Transformer 的核心架构是什么？" --top-k 3
+python main.py search_image "在雪地里滑雪的人" -k 6 --html data/demo/images.html
+```
+
+索引命令递归扫描目录，支持 PDF 及 JPG、PNG、WebP、BMP、TIFF 等图片。文件大小和修改时间均未变化时跳过，重新扫描同一目录会移除已删除的记录。加密文件或没有文字层的扫描件需先解密或做 OCR。部分文件失败时保留其他成功结果，并以非零状态退出。
+
+搜索默认返回前 5 个文件。论文每篇只显示得分最高的片段，页码从 PDF 的第 1 页开始计算。加上 `--files-only` 可只输出路径，`--json` 可供脚本读取。加上 `--html` 会另存一个本地结果页，在浏览器中打开后可点击论文跳转到对应页，或点击缩略图查看原图。页面通过链接引用源文件，移动源文件后需重新导出。
+
+```bash
+python main.py search_paper "目标检测算法" -k 3 --html data/demo/papers.html
+python main.py search_paper "用强化学习玩游戏" --files-only --json
+python main.py search_image "厨房里的冰箱" --files-only
+```
+
+索引默认写入 `.cache/library.sqlite3`，其中包含原文片段和本地路径。需要隔离不同资料库时，在子命令前给出 `--db`，导入和查询须用同一个文件。
+
+```bash
+python main.py --db data/other.sqlite3 index_papers data/papers
+python main.py --db data/other.sqlite3 search_paper "图像分类中的残差连接"
+```
+
+### 3. 归档论文
+
+**不加 `--dry-run` 会实际移动文件。** 以下示例使用放在 `data/inbox/` 里的论文副本。主题名同时作为子目录名，默认在输入目录下归档，也可以指定 `--output`。请先预览分类结果。
+
+```bash
+python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics "CV,NLP,RL" --dry-run
+python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics "CV,NLP,RL"
+python main.py organize_papers data/inbox --topics "CV,NLP,RL" --dry-run
+python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/organize.html
+```
+
+程序会跳过已直接放入对应主题目录的文件。若目标同名，则追加 ` (1)`、` (2)` 等序号。已有索引的文件随路径更新，新文件归档后自动建索引。预览只给出计划，不移动文件。
+
+### 4. 方法与限制
+
+| 环节 | 实现 |
+| --- | --- |
+| 文献表示 | PyMuPDF 按页提取文本，每段最多 384 个 token，相邻段重叠 48 个。使用 [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small) 的 query / passage 前缀、掩码均值池化和归一化，生成 384 维向量。 |
+| 论文检索 | 中文专业词用小型词表补充英文检索词，融合原问题与扩展词向量。片段得分由余弦相似度、词项命中和引用或密集数字惩罚组成。按最佳片段 80%、首段 20% 排序，减少只在参考文献中提到主题的误匹配。 |
+| 主题分类 | 优先提取前两个有效文本页中的摘要，与各主题描述比较余弦相似度。CV、NLP、RL、Multimodal、Generative、Robotics 有内置释义，其他主题直接用输入的文本。每篇只选一个主题，跨领域论文建议预览后再移动。 |
+| 图像检索 | [Chinese-CLIP ViT-B/16](https://huggingface.co/OFA-Sys/chinese-clip-vit-base-patch16) 将图片和中文查询编码为 512 维单位向量，按余弦相似度降序排列。 |
+| 存储 | SQLite 保存路径、文件状态、文本与特征，NumPy 做精确向量比较。查询时将对应向量载入内存，适合课程规模的本地库。 |
+
+不同检索方式的分数不能直接比较，也不能解释为正确概率。图片搜索只按相关度排序，即使没有完全匹配的图片也会返回近似结果。
+
+### 5. 实验记录与运行截图
+
+在 macOS 上导入 50 篇 PDF 和 128 张图片，共得到 1,672 个含文本的 PDF 页面、5,295 个文本片段和 128 个图像向量。第二次导入时，178 个文件全部跳过。以下截图来自命令行实际导出的 HTML 页面。
+
+#### 论文检索
+
+查询“目标检测算法”，前两条为 YOLO 和 DETR 的原论文，第三条指向 DINOv3 第 25 页的目标检测实验。由此可以直接打开相关章节。
+
+![论文检索的文件、页码和片段](docs/papers.png)
+
+#### 分类归档
+
+单篇测试将 Mask R-CNN 放入 CV。另取 6 篇论文副本进行批量整理，得到 CV、NLP、RL 各 2 篇。下图展示这 6 篇的实际分类结果，未据此估算整个论文库的分类准确率。
+
+![六篇论文的批量归档结果](docs/organize.png)
+
+#### 以文搜图
+
+查询“在雪地里滑雪的人”，首张照片能看到雪坡上的滑雪者。第二张只包含滑雪装备，后续还出现滑板，说明模型有时更看重器材外形，未能同时匹配人物、动作和场景。
+
+![中文查询返回的图片及相似度](docs/images.png)
+
+### 6. 测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+回归测试使用临时目录和可控向量，无需下载模型。覆盖增量索引、失效路径、同篇去重、损坏文件、归档预览、同名冲突、重复整理和输出转义。真实模型的运行示例见上文。
