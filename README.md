@@ -4,8 +4,8 @@
 
 | 作业 | 内容 | 入口 |
 | --- | --- | --- |
-| 一 | 基于 CLIP 的噪声标签检测与纠正 | 材料另行整理 |
-| 二 | 本地文献与图像管理助手 | [main.py](main.py) |
+| 一 | 基于 CLIP 的噪声标签检测与纠正 | [代码与复现](assignment1/) · [报告](assignment1/report.pdf) · [结果](assignment1/noisy_labels.csv) |
+| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [截图与实验记录](#demo) |
 
 ## 作业二 · 本地文献与图像管理助手
 
@@ -76,6 +76,8 @@ python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/
 | 存储 | SQLite 保存路径、文件状态、文本与特征，NumPy 做精确向量比较。查询时将对应向量载入内存，适合课程规模的本地库。 |
 
 不同检索方式的分数不能直接比较，也不能解释为正确概率。图片搜索只按相关度排序，即使没有完全匹配的图片也会返回近似结果。
+
+<a id="demo"></a>
 
 ### 5. 实验记录与运行截图
 

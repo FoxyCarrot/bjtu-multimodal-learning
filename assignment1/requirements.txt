@@ -1,0 +1,8 @@
+# Python 3.11
+numpy==1.26.4
+torch==2.2.2
+torchvision==0.17.2
+Pillow==9.4.0
+ftfy==6.3.1
+setuptools==68.0.0
+clip @ https://github.com/openai/CLIP/archive/a1d071733d7111c9c014f024669f959182114e33.zip
