@@ -1,0 +1,35 @@
+\clearpage
+\setstretch{1.14}
+\section*{附录\quad 复现命令与核心代码}
+\phantomsection\addcontentsline{toc}{section}{附录　复现命令与核心代码}
+\subsection*{A.1\quad 导入资料与检索}
+
+在仓库根目录激活 Python 3.11 虚拟环境。将 PDF 放入 \texttt{data/papers/} 下，将 COCO128 解压至 \texttt{data/}。建库后运行查询，生成图 1 和图 3 的结果页。
+\lstset{belowskip=3pt,basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,breaklines=true}
+\begin{lstlisting}[escapeinside={(*@}{@*)}]
+python -m pip install -r requirements.txt
+python main.py index_papers data/papers
+python main.py index_images data/coco128/images/train2017
+python main.py stats --json
+python main.py search_paper "(*@目标检测算法@*)" -k 3 --html data/demo/papers.html
+python main.py search_image "(*@在雪地里滑雪的人@*)" -k 6 --html data/demo/images.html
+\end{lstlisting}
+
+\subsection*{A.2\quad 预览归档与运行对照实验}
+
+另在 \texttt{data/inbox/} 放入待整理的论文副本。前两条命令带有 \texttt{--dry-run}，只显示分类与目标路径。要复现图 2，可单独放入图中六篇论文的副本，将批量命令的 \texttt{--dry-run} 换为 \texttt{--html data/demo/organize.html}，此时会实际移动文件。
+\begin{lstlisting}
+python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics CV,NLP,RL --dry-run
+python main.py organize_papers data/inbox --topics CV,NLP,RL --dry-run
+python -m assignment2.compare
+python benchmark.py
+python -m unittest discover -s tests -p test_library.py
+\end{lstlisting}
+
+对照脚本使用默认索引和原始论文目录，输出两种论文排序的前三条、主题变化清单和三组图片查询的前六条。计时脚本测量当前版本的查询中位耗时。
+
+\subsection*{A.3\quad 分批检索与同篇去重}
+
+代码摘自 \texttt{library/index.py} 中的 \texttt{search}。按路径和页码读取片段，仅切换文件时更新 \texttt{first}，同篇论文的片段跨批次时仍共用首段得分。
+
+\lstinputlisting[language=Python,firstline=172,lastline=187,firstnumber=172]{../../library/index.py}

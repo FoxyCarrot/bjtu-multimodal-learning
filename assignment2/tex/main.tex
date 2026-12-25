@@ -1,0 +1,68 @@
+% !TeX program = xelatex
+% 基于北京交通大学陈彡设计的课程实验报告模板排版。
+\documentclass[12pt]{article}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2cm,right=2cm,marginparwidth=1.75cm,headheight=16pt,headsep=12pt,footskip=27pt]{geometry}
+\usepackage{xcolor}
+\definecolor{plws}{RGB}{111,148,205}
+\usepackage{amsmath,array,booktabs,caption,cite}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{float,graphicx,subcaption,makecell,multirow,enumitem}
+\usepackage{setspace,titlesec,listings,fancyhdr}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[colorlinks=true,allcolors=plws]{hyperref}
+\input{info}
+\hypersetup{pdftitle={\reporttitle},pdfauthor={\studentname}}
+\setlength{\parskip}{7pt}
+\setlength{\parindent}{2em}
+\onehalfspacing
+\titleformat{\section}{\bfseries\sffamily\zihao{4}}{\thesection}{1em}{}[\titlerule]
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\captionsetup{font=small,labelsep=quad,skip=5pt}
+\setlength{\intextsep}{7pt}
+\lstset{basicstyle=\small\ttfamily,breaklines=true,numbers=left,
+ numberstyle=\tiny\color{gray},frame=lines,backgroundcolor=\color{lightgray!20},
+ captionpos=b,showstringspaces=false,xleftmargin=1em}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\textcolor{gray}{\small 北京交通大学}}
+\chead{\textcolor{gray}{\small 多模态机器学习}}
+\rhead{\textcolor{gray}{\small 实验二}}
+\renewcommand{\footrulewidth}{0pt}
+\raggedbottom
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+    \begin{center}
+        \vspace*{1cm}
+        \includegraphics[width=0.89\textwidth,trim=4bp 0 4bp 0,clip]{Pic/SchoolLogo.png}
+
+        {\Huge\bfseries\reporttitle\par}
+        \vspace{0.5cm}
+        {\LARGE 2026年秋季《多模态机器学习》课程实验二\par}
+        \vspace{5.4cm}
+
+        {\Large
+        学生：\studentname \\
+        学号：\studentid \\
+        学院：\college \\
+        日期：\reportdate \par}
+        \vfill
+        {\Large 任课教师：\advisor\par}
+        \vspace{0.8cm}
+        {\Large 北京交通大学\par}
+    \end{center}
+\end{titlepage}
+\singlespacing
+\tableofcontents
+\clearpage
+\onehalfspacing
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
+\fancyfoot[C]{\thepage}
+\input{body}
+\input{appendix}
+\end{document}

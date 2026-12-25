@@ -1,0 +1,185 @@
+\section{实验任务与系统设计}
+
+\subsection{任务与数据}
+
+查找“目标检测算法”时，提到该词的论文可能只在参考文献里列出了 YOLO，也可能在正文中专门讨论了检测方法。为了区分这两种情况，本实验将检索单位细化到页内的文本片段，返回论文的同时给出页码和原文。对于缺少文字说明的照片，则直接比较图像和中文描述的相似度。
+
+程序通过 \texttt{main.py} 提供论文与图片导入、论文搜索、单篇分类、批量归档和以文搜图六个接口。实验采用课程清单中的 50 篇英文论文和 COCO128 的全部 128 张图片。图像检索没有使用文件名或类别标注。
+
+\begin{table}[H]
+\centering
+\caption{本地资料库的索引统计}
+\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}lrrrl@{}}
+\toprule
+数据来源 & 文件数 & 有效文本页数 & 向量数 & 单个向量维度 \\
+\midrule
+课程论文（PDF） & 50 & 1,672 & 5,295 & 384 \\
+COCO128（JPG） & 128 & --- & 128 & 512 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+实验在搭载 Apple M5 的 Mac 上运行，使用 Python 3.11.4、PyTorch 2.2.2 和 MPS 后端。模型权重下载完成后，建库与查询均可离线运行。SQLite 保存文件路径、大小、修改时间和向量，另为论文保存原文与页码。重复导入同一批资料时，178 个文件均被跳过，没有产生重复记录。
+
+\subsection{文本切分与向量表示}
+
+PyMuPDF 逐页提取文本，合并因换行而断开的英文单词。对没有文字层的扫描件，需先做光学字符识别，否则无法建立文本索引。每个片段最多包含 384 个词元，同一页内相邻片段重叠 48 个词元。重叠区域能保留切分点附近的上下文。片段不跨页，便于从检索结果直接跳到原文，但分布在两页的段落仍会被拆开。
+
+论文检索采用 Multilingual E5 Small\cite{e5}。问题和正文分别加上 \texttt{query:} 和 \texttt{passage:} 前缀，编码后对有效词元取均值，再做 $L_2$ 归一化。图片和中文描述由 Chinese-CLIP ViT-B/16\cite{clip} 分别编码。两套模型各自在对应的向量空间内计算相似度。
+
+设归一化后的查询向量为 $q$，候选向量为 $v_i$，两者的余弦相似度为 $q^\mathsf{T}v_i$。图像据此直接排序。论文还需要把同一文件的多个片段合并，避免一篇长文占据多个结果位置。
+
+\clearpage
+\section{论文检索与页码定位}
+
+\subsection{从片段得分到论文排序}
+
+若查询命中术语表，将原问题与英文关键词的向量取均值后归一化。例如，“目标检测”对应 \textit{object detection}。设 $r_i$ 为片段得分，$S$ 为论文得分，则
+\[
+r_i=q^\mathsf{T}v_i+b_i-p_i,\qquad S=0.8\max_i r_i+0.2r_1 .
+\]
+每个关键词最多计 3 次，词项加分 $b_i$ 上限为 0.065。若引用密集或数字占比超过 23\%，取 $p_i=0.055$，否则为 0。首段得分反映论文主题，返回页码取自最高分片段。
+
+\subsection{三组查询对照}
+
+\begin{table}[H]
+\centering
+\caption{同一论文库中两种排序方法的首条结果及 PDF 页码}
+\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular*}{.99\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+中文查询 & 仅取最大片段相似度 & 综合排序 \\
+\midrule
+目标检测算法 & Qwen3-VL 技术报告，第 29 页 & YOLO，第 1 页 \\
+图像分类中的残差连接 & Mage-Flow，第 27 页 & ResNet，第 1 页 \\
+Transformer 的核心架构是什么？ & Visual Instruction Tuning，第 4 页 & ViT，第 1 页 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.91\linewidth,trim=0 116bp 0 0,clip]{../../docs/papers.png}
+\caption{“目标检测算法”的前三条结果及命中片段}
+\end{figure}
+
+Qwen3-VL 第 29 页命中的是参考文献。综合排序优先返回 YOLO 和 DETR 的摘要，同时定位到 DINOv3 第 25 页的目标检测实验。
+
+第三组中，原始 Transformer 论文从第 2 位退到第 3 位，但命中页从首页移至第 3 页，直接解释了编码器和解码器的结构。只看论文名次会忽略这一变化。
+
+\clearpage
+\section{论文分类与批量归档}
+
+\subsection{从摘要判断主题}
+
+程序从前两个有文本的页面提取摘要，优先截取摘要标题与引言之间的内容，最多保留 2,000 个字符。将摘要与各主题描述分别编码，选择余弦相似度最高的一类。以 RL 为例，描述中包含奖励、策略优化和马尔可夫决策过程等术语，减少直接使用缩写带来的歧义。
+
+单篇测试中，Mask R-CNN 被分到 CV，相似度为 0.8552。随后从论文库中另取 6 篇副本进行批量归档。图~\ref{fig:archive} 中，ResNet 和 YOLO 归入 CV，Transformer 和 BERT 归入 NLP，Atari 游戏与 PPO 两篇论文归入 RL。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.95\linewidth]{../../docs/organize.png}
+\caption{六篇论文副本的实际归档结果与主题相似度}
+\label{fig:archive}
+\end{figure}
+
+\subsection{增加多模态主题后的变化}
+
+保持 50 篇论文不变，分别用三类和四类主题预览归档结果。两次都只计算目标路径，保留原文件的位置。表~\ref{tab:topics} 中的横线表示该项未列入候选主题。
+
+\begin{table}[H]
+\centering
+\caption{候选主题对归档结果的影响（单位为篇）}
+\label{tab:topics}
+\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+候选设置 & CV & NLP & RL & Multimodal & 合计 \\
+\midrule
+原有三类 & 17 & 25 & 8 & --- & 50 \\
+加入多模态 & 8 & 11 & 5 & 26 & 50 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+新增主题接收了 26 篇论文，其中 14 篇原属 NLP。BLIP 从 NLP 转到多模态，相似度由 0.8508 升至 0.8732。CLIP 也从 CV 转到多模态。两者都涉及图文对齐，单一目录会隐藏这种交叉关系。实际整理时可先预览，复核跨领域论文后再移动。
+
+\clearpage
+\section{中文描述检索图像}
+
+\subsection{检索过程}
+
+读取图像时先按比例将长边限制在 1,024 像素以内，根据 EXIF 信息校正方向，再交给模型的图像预处理器。建库时每张图片只编码一次。查询时只需计算中文描述的向量，与库中 128 个图像向量逐一做内积，按相似度从高到低返回结果。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{../../docs/images.png}
+\caption{查询“在雪地里滑雪的人”返回的前六张图片}
+\label{fig:images}
+\end{figure}
+
+\subsection{器材、人物与场景对排序的影响}
+
+为观察描述中增加动作和场景后的变化，选取图~\ref{fig:images} 中三张内容不同的图片，记录它们在三次查询中的名次。图片编号取自文件名末三位，括号中为余弦相似度。
+
+\begin{table}[H]
+\centering
+\caption{不同中文描述下同一图片的名次与相似度}
+\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{.98\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+查询 & 382（雪坡上的人） & 201（滑雪器材） & 634（滑板运动） \\
+\midrule
+滑雪板 & 4（0.3987） & 1（0.4554） & 5（0.3893） \\
+在雪地里滑雪的人 & 1（0.4426） & 2（0.4184） & 6（0.3600） \\
+滑板 & 未进前六 & 4（0.4125） & 1（0.4533） \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+只查询“滑雪板”时，器材特写排在首位。补充人物和动作后，雪坡上的滑雪者由第 4 位升到第 1 位，但器材照片仍排第 2 位。第 5、6 位还出现了室内滑板和滑板场。可见，即使描述足够具体，前几张照片也可能只符合其中一部分条件。需要人物正在滑雪的照片时，仍应结合缩略图筛选。
+
+\clearpage
+\section{检索性能与实验结论}
+
+\subsection{相同排序规则下的耗时对照}
+
+原程序每次查询都要重新处理全部片段的大小写、字符形式和引用特征。这些信息只取决于原文，因此在建库时计算一次，随向量写入数据库。检索时每批读取 256 个向量，用矩阵乘法计算相似度。程序跨批次保留同一篇论文的首段得分和最佳命中，确定前五篇后才读取对应的原文片段。
+
+在同一台 Mac 上用同一批论文和图片建库，两个版本各预热一次，再将 8 个固定问题按相同顺序查询 3 轮。每版共计 24 次，计时包含查询编码、排序和片段提取，不含下载、加载模型、建库及旧索引升级。
+
+\begin{table}[H]
+\centering
+\caption{优化前后的论文查询耗时与本地数据库大小}
+\small\renewcommand{\arraystretch}{1.25}
+\begin{tabular*}{.98\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+版本 & 中位耗时（ms） & 平均耗时（ms） & 索引大小（MiB） \\
+\midrule
+原实现（\texttt{e3014c6}） & 505.62 & 527.24 & 22.14 \\
+分批检索与缓存（\texttt{80a35ac}） & 60.69 & 83.48 & 34.67 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+中位耗时减少约 88\%，代价是数据库增加了约 12.53 MiB。逐项核对 8 个问题的前 5 条结果，40 条记录的文件路径、页码、原文片段和输出得分均一致。该对照检验的是实现改动有没有改变排序，检索相关性仍需结合原文判断。
+
+\subsection{文件操作与异常处理}
+
+归档时若目标文件已存在，程序在文件名后追加序号，避免覆盖。移动完成后同步更新索引。再次整理同一目录时，已经位于对应主题目录的论文会被跳过。若在程序之外修改了文件，查询会过滤状态不符的记录，需要重新扫描才能检索到新内容。
+
+作业二的 12 项自动化测试均通过，覆盖增量导入、损坏文件、同篇去重、归档预览、同名冲突等情况。测试采用临时目录与可控向量，真实模型的检索与分类结果见第 2 至第 4 节。
+
+\subsection{结论}
+
+论文检索中，原文页码能帮助区分方法介绍、下游实验和参考文献。图像检索中，补充场景与动作可以改变首条结果，仍会混入只有器材的照片。若要进一步评估，可分别标注每个问题可接受的论文与页码，以及图片必须满足的条件，再统计前五条结果中的命中情况。
+
+\begingroup
+\small\singlespacing
+\begin{thebibliography}{9}
+\phantomsection\addcontentsline{toc}{section}{参考文献}
+\bibitem{e5} Wang L, Yang N, Huang X, et al. \href{https://arxiv.org/abs/2402.05672}{Multilingual E5 Text Embeddings: A Technical Report}[R]. arXiv:2402.05672, 2024.
+\bibitem{clip} Yang A, Pan J, Lin J, et al. \href{https://arxiv.org/abs/2211.01335}{Chinese CLIP: Contrastive Vision-Language Pretraining in Chinese}[EB/OL]. arXiv:2211.01335, 2022.
+\end{thebibliography}
+\endgroup

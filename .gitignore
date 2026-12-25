@@ -25,3 +25,6 @@ chroma_db/
 *.zip
 # 作业一的复现实验输出
 assignment1/runs/
+
+# 作业二报告的编译文件
+/assignment2/tex/build/

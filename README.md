@@ -5,7 +5,7 @@
 | 作业 | 内容 | 入口 |
 | --- | --- | --- |
 | 一 | 基于 CLIP 的噪声标签检测与纠正 | [代码与复现](assignment1/README.md) · [报告](assignment1/report.pdf) · [结果](assignment1/noisy_labels.csv) |
-| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [截图与实验记录](#demo) |
+| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [报告](assignment2/report.pdf) · [截图与实验记录](#demo) |
 
 ## 作业一 · 噪声标签检测
 
@@ -16,6 +16,8 @@
 ## 作业二 · 本地文献与图像管理助手
 
 在本地建立 PDF 和图片索引。输入中文问题可以查找英文论文、定位页码和原文片段，也可以用中文描述搜索图片。需要整理资料时，程序可对单篇或整个目录的论文按自定义主题分类、移动并更新索引。
+
+[实验报告（PDF）](assignment2/report.pdf) 包含检索、归档和以文搜图的运行截图及对照分析。[LaTeX 源码](assignment2/tex/main.tex) 引用了仓库中的截图和检索代码。在装有 XeLaTeX 和 latexmk 的环境中，从仓库根目录运行 `(cd assignment2/tex && latexmk -xelatex -outdir=build main.tex)`，生成 `assignment2/tex/build/main.pdf`。
 
 ### 1. 安装与数据准备
 
@@ -98,6 +100,8 @@ python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/
 ### 5. 实验记录与运行截图
 
 在 macOS 上导入 50 篇 PDF 和 128 张图片，共得到 1,672 个含文本的 PDF 页面、5,295 个文本片段和 128 个图像向量。第二次导入时，178 个文件全部跳过。以下截图来自命令行实际导出的 HTML 页面。
+
+完成两项导入后，在仓库根目录执行 `python -m assignment2.compare` 可复现报告中的三组对照。脚本读取默认索引，对 `data/papers/` 中的论文做分类预览，不移动文件。更换资料库后，检索名次与分类数量也会变化。
 
 #### 论文检索
 
