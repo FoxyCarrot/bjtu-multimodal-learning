@@ -5,13 +5,13 @@
 | 作业 | 内容 | 入口 |
 | --- | --- | --- |
 | 一 | 基于 CLIP 的噪声标签检测与纠正 | [代码与复现](assignment1/README.md) · [报告](assignment1/report.pdf) · [结果](assignment1/noisy_labels.csv) |
-| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [报告](assignment2/report.pdf) · [截图与实验记录](#demo) |
+| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [报告](assignment2/report.pdf) · [截图](#demo) · [对照结果](assignment2/results.txt) |
 
 ## 作业一 · 噪声标签检测
 
 在 441 张图像和 97 个类别上，按 CLIP 最高得分与原标签得分之差筛出 50 张候选图。结合视觉近邻复核，最终 49 张采用首选类别，1 张由和服改为障子门。详见[评分明细](assignment1/scores.csv)和[对照实验](assignment1/compare.py)。
 
-两次作业分别安装依赖。作业一在 `assignment1/` 内运行，作业二从仓库根目录运行。
+两次作业分别使用独立的 Python 3.11 环境。作业一在 `assignment1/` 内按[复现说明](assignment1/README.md#复现)运行，完成后用 `python verify.py` 按文件名核对 50 条结果。作业二从仓库根目录运行。
 
 ## 作业二 · 本地文献与图像管理助手
 
@@ -30,7 +30,9 @@ python -m pip install -r requirements.txt
 python main.py --help
 ```
 
-将可提取文本的 PDF 放入 `data/papers/`。本次实验使用课程附件列出的 50 篇 arXiv 论文和 [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip) 的 128 张照片。将图片压缩包解压到 `data/`，无需导入 labels。也可把示例路径换成自己的资料目录。原始数据和模型权重不随仓库分发。
+将可提取文本的 PDF 放入 `data/papers/`。本次实验使用[课程清单中的 50 篇 arXiv 论文](assignment2/papers.csv)和 [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip) 的 128 张照片。将图片压缩包解压到 `data/`，无需导入 labels。也可把示例路径换成自己的资料目录。原始数据和模型权重不随仓库分发。
+
+清单附有课程给出的 PDF 链接、本次使用的版本号和页数。SigLIP 原文首页没有版本号，该项留空。论文更新可能改变页码和分段数。只试用功能时可先导入少量文件。
 
 第一次使用论文或图片功能时，程序分别从 Hugging Face 下载对应模型，合计约 1.2 GB。推理和检索均在本机进行，无需 API 密钥。设备优先级为 CUDA、Apple MPS、CPU。若需要强制使用 CPU，可设置环境变量 `MML_DEVICE=cpu`。模型缓存完整后可设置 `HF_HUB_OFFLINE=1` 离线运行。
 
@@ -72,16 +74,16 @@ python main.py --db data/other.sqlite3 search_paper "图像分类中的残差连
 
 ### 3. 归档论文
 
-**不加 `--dry-run` 会实际移动文件。** 以下示例使用放在 `data/inbox/` 里的论文副本。主题名同时作为子目录名，默认在输入目录下归档，也可以指定 `--output`。请先预览分类结果。
+**不加 `--dry-run` 会实际移动文件。** 以下示例使用放在 `data/inbox/` 里的论文副本。主题名同时作为子目录名，默认在输入目录下归档，也可以指定 `--output`。请先预览分类结果。示例使用单独的 `data/archive.sqlite3`，避免归档副本重复出现在 50 篇论文的检索对照里。
 
 ```bash
-python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics "CV,NLP,RL" --dry-run
-python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics "CV,NLP,RL"
-python main.py organize_papers data/inbox --topics "CV,NLP,RL" --dry-run
-python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/organize.html
+python main.py --db data/archive.sqlite3 add_paper "data/inbox/Mask R-CNN.pdf" --topics "CV,NLP,RL" --dry-run
+python main.py --db data/archive.sqlite3 add_paper "data/inbox/Mask R-CNN.pdf" --topics "CV,NLP,RL"
+python main.py --db data/archive.sqlite3 organize_papers data/inbox --topics "CV,NLP,RL" --dry-run
+python main.py --db data/archive.sqlite3 organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/organize.html
 ```
 
-程序会跳过已直接放入对应主题目录的文件。若目标同名，则追加 ` (1)`、` (2)` 等序号。已有索引的文件随路径更新，新文件归档后自动建索引。预览只给出计划，不移动文件。
+归档后可用 `python main.py --db data/archive.sqlite3 search_paper "目标检测算法" --files-only` 检查新路径。程序会跳过已直接放入对应主题目录的文件。若目标同名，则追加 ` (1)`、` (2)` 等序号。已有索引的文件随路径更新，新文件归档后自动建索引。预览只给出计划，不移动文件。
 
 ### 4. 方法与限制
 
@@ -99,9 +101,13 @@ python main.py organize_papers data/inbox --topics "CV,NLP,RL" --html data/demo/
 
 ### 5. 实验记录与运行截图
 
-在 macOS 上导入 50 篇 PDF 和 128 张图片，共得到 1,672 个含文本的 PDF 页面、5,295 个文本片段和 128 个图像向量。第二次导入时，178 个文件全部跳过。以下截图来自命令行实际导出的 HTML 页面。
+在 macOS 上导入课程资料后，第二次扫描跳过了全部 178 个文件。运行 `python main.py stats --json` 得到以下统计。
 
-完成两项导入后，在仓库根目录执行 `python -m assignment2.compare` 可复现报告中的三组对照。脚本读取默认索引，对 `data/papers/` 中的论文做分类预览，不移动文件。更换资料库后，检索名次与分类数量也会变化。
+```json
+{"papers": 50, "images": 128, "pages": 1672, "chunks": 5295}
+```
+
+在仓库根目录执行 `python -m assignment2.compare` 可复现[三组对照结果](assignment2/results.txt)。脚本会核对索引中的论文与 `data/papers/` 中的文件是否一致，只预览分类，不移动文件。自定义目录和索引时使用 `python -m assignment2.compare --papers 论文目录 --db 索引文件`。以下截图来自命令行导出的 HTML 页面。
 
 #### 论文检索
 

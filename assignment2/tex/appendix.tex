@@ -17,7 +17,7 @@ python main.py search_image "(*@在雪地里滑雪的人@*)" -k 6 --html data/de
 
 \subsection*{A.2\quad 预览归档与运行对照实验}
 
-另在 \texttt{data/inbox/} 放入待整理的论文副本。前两条命令带有 \texttt{--dry-run}，只显示分类与目标路径。要复现图 2，可单独放入图中六篇论文的副本，将批量命令的 \texttt{--dry-run} 换为 \texttt{--html data/demo/organize.html}，此时会实际移动文件。
+将待整理的副本放入 \texttt{data/inbox/}，先用下列命令预览。复现图 2 时只放入图中六篇副本，在 \texttt{organize\_papers} 前加 \texttt{--db data/archive.sqlite3}，将 \texttt{--dry-run} 换为 \texttt{--html data/demo/organize.html}。此时会移动副本，单独建库可避免干扰检索对照。
 \begin{lstlisting}
 python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics CV,NLP,RL --dry-run
 python main.py organize_papers data/inbox --topics CV,NLP,RL --dry-run

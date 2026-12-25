@@ -1,0 +1,77 @@
+资料库：50 篇论文，1672 页，5295 个片段，128 张图片
+
+一、论文检索前三条
+目标检测算法
+  纯向量 1  第 29 页  Qwen3-VL Technical Report.pdf
+  纯向量 2  第 29 页  Qwen-VLA  Unifying Vision-Language-Action Modeling across Tasks, Environments, and Robot Embodiments.pdf
+  纯向量 3  第 35 页  Learning Transferable Visual Models From Natural Language Supervision.pdf
+  综合排序 1  第 1 页  You Only Look Once  Unified, Real-Time Object Detection.pdf
+  综合排序 2  第 1 页  End-to-End Object Detection with Transformers.pdf
+  综合排序 3  第 25 页  DINOv3.pdf
+图像分类中的残差连接
+  纯向量 1  第 27 页  Mage-Flow  An Efficient Native-Resolution Foundation Model for Image Generation and Editing.pdf
+  纯向量 2  第 16 页  Sigmoid Loss for Language Image Pre-Training.pdf
+  纯向量 3  第 4 页  An Image is Worth 16x16 Words  Transformers for Image Recognition at Scale.pdf
+  综合排序 1  第 1 页  Deep Residual Learning for Image Recognition.pdf
+  综合排序 2  第 9 页  Learning Transferable Visual Models From Natural Language Supervision.pdf
+  综合排序 3  第 7 页  DeepSeek-V4  Towards Highly Efficient Million-Token Context Intelligence.pdf
+Transformer 的核心架构是什么？
+  纯向量 1  第 4 页  Visual Instruction Tuning.pdf
+  纯向量 2  第 1 页  Attention Is All You Need.pdf
+  纯向量 3  第 52 页  Mage-Flow  An Efficient Native-Resolution Foundation Model for Image Generation and Editing.pdf
+  综合排序 1  第 1 页  An Image is Worth 16x16 Words  Transformers for Image Recognition at Scale.pdf
+  综合排序 2  第 4 页  Scalable Diffusion Models with Transformers.pdf
+  综合排序 3  第 3 页  Attention Is All You Need.pdf
+
+二、分类数量及改变主题的论文
+CV,NLP,RL {'CV': 17, 'NLP': 25, 'RL': 8}
+CV,NLP,RL,Multimodal {'CV': 8, 'NLP': 11, 'RL': 5, 'Multimodal': 26}
+BLIP  Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation.pdf NLP → Multimodal
+BLIP-2  Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models.pdf NLP → Multimodal
+DINOv2  Learning Robust Visual Features without Supervision.pdf NLP → Multimodal
+DINOv3.pdf CV → Multimodal
+Denoising Diffusion Implicit Models.pdf RL → Multimodal
+Denoising Diffusion Probabilistic Models.pdf CV → Multimodal
+Flamingo  a Visual Language Model for Few-Shot Learning.pdf NLP → Multimodal
+Florence-2  Advancing a Unified Representation for a Variety of Vision Tasks.pdf CV → Multimodal
+Flow Matching for Generative Modeling.pdf CV → Multimodal
+Flow Straight and Fast  Learning to Generate and Transfer Data with Rectified Flow.pdf RL → Multimodal
+GPT-4 Technical Report.pdf NLP → Multimodal
+Generative Adversarial Networks.pdf RL → Multimodal
+High-Resolution Image Synthesis with Latent Diffusion Models.pdf NLP → Multimodal
+Learning Transferable Visual Models From Natural Language Supervision.pdf CV → Multimodal
+Masked Autoencoders Are Scalable Vision Learners.pdf CV → Multimodal
+OpenVLA  An Open-Source Vision-Language-Action Model.pdf NLP → Multimodal
+Qwen-VLA  Unifying Vision-Language-Action Modeling across Tasks, Environments, and Robot Embodiments.pdf CV → Multimodal
+Qwen3-VL Technical Report.pdf NLP → Multimodal
+SigLIP 2  Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features.pdf NLP → Multimodal
+Sigmoid Loss for Language Image Pre-Training.pdf NLP → Multimodal
+The Llama 3 Herd of Models.pdf NLP → Multimodal
+V-JEPA 2  Self-Supervised Video Models Enable Understanding, Prediction and Planning.pdf NLP → Multimodal
+V-JEPA 2.1  Unlocking Dense Features in Video Self-Supervised Learning.pdf CV → Multimodal
+Visual Instruction Tuning.pdf NLP → Multimodal
+Wan  Open and Advanced Large-Scale Video Generative Models.pdf CV → Multimodal
+π₀  A Vision-Language-Action Flow Model for General Robot Control.pdf NLP → Multimodal
+
+三、以文搜图前六条
+滑雪板
+  1  000000000201.jpg  0.45543
+  2  000000000360.jpg  0.41146
+  3  000000000490.jpg  0.40349
+  4  000000000382.jpg  0.39874
+  5  000000000634.jpg  0.38928
+  6  000000000508.jpg  0.37102
+在雪地里滑雪的人
+  1  000000000382.jpg  0.44262
+  2  000000000201.jpg  0.41842
+  3  000000000360.jpg  0.38986
+  4  000000000508.jpg  0.37566
+  5  000000000490.jpg  0.36269
+  6  000000000634.jpg  0.36003
+滑板
+  1  000000000634.jpg  0.45327
+  2  000000000490.jpg  0.43306
+  3  000000000077.jpg  0.42708
+  4  000000000201.jpg  0.41250
+  5  000000000474.jpg  0.39292
+  6  000000000360.jpg  0.38106
