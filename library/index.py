@@ -7,7 +7,7 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageOps
-from .ranking import prepare_passage, prepare_query, snippet, term_bonus
+from .ranking import FULL_TERMS, prepare_passage, prepare_query, snippet, term_bonus
 from .encoders import embed_images, embed_text, text_backend
 
 SEARCH_BATCH = 256
@@ -154,7 +154,7 @@ def index(con, root, kind):
                 removed=len(removed), failed=failed)
 
 
-def search(con, kind, query, limit):
+def search(con, kind, query, limit, *, terms=FULL_TERMS):
     cursor = con.execute("""
         SELECT parts.rowid,path,folded,penalty,vec,size,modified
         FROM parts JOIN files USING(path) WHERE kind=?
@@ -163,7 +163,7 @@ def search(con, kind, query, limit):
     if not batch:
         return []
     if kind == "paper":
-        query_vector, patterns = prepare_query(query)
+        query_vector, patterns = prepare_query(query, terms)
     else:
         query_vector = embed_images(query=query)[0]
 
@@ -204,6 +204,6 @@ def search(con, kind, query, limit):
             if part is None:  # A concurrent archive operation moved the file.
                 continue
             page, text = part
-            hit.update(page=page, snippet=snippet(text, query))
+            hit.update(page=page, snippet=snippet(text, query, terms=terms))
         hits.append(hit)
     return hits

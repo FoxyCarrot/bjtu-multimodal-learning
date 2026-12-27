@@ -5,7 +5,11 @@
 | 作业 | 内容 | 入口 |
 | --- | --- | --- |
 | 一 | 基于 CLIP 的噪声标签检测与纠正 | [代码与复现](assignment1/README.md) · [报告](assignment1/report.pdf) · [结果](assignment1/noisy_labels.csv) |
-| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [报告](assignment2/report.pdf) · [截图](#demo) · [对照结果](assignment2/results.txt) |
+| 二 | 本地文献与图像管理助手 | [命令行入口](main.py) · [报告](assignment2/report.pdf) · [截图](#demo) · [对照结果](assignment2/results.txt) · [论文排名](assignment2/paper_ranks.csv) · [图片排名](assignment2/image_ranks.csv) |
+
+### 快速核对
+
+在仓库根目录运行 `python check_results.py`。只需 Python 3.11 标准库，脚本会核对作业一清单与评分明细，并从作业二的逐题排名重算命中数和平均倒数排名。这个步骤不加载模型，完整推理的复现方法见下文。
 
 ## 作业一 · 噪声标签检测
 
@@ -30,7 +34,7 @@ python -m pip install -r requirements.txt
 python main.py --help
 ```
 
-将可提取文本的 PDF 放入 `data/papers/`。本次实验使用[课程清单中的 50 篇 arXiv 论文](assignment2/papers.csv)和 [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip) 的 128 张照片。将图片压缩包解压到 `data/`，无需导入 labels。也可把示例路径换成自己的资料目录。原始数据和模型权重不随仓库分发。
+将可提取文本的 PDF 放入 `data/papers/`。本次实验使用[课程清单中的 50 篇 arXiv 论文](assignment2/papers.csv)和 [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip) 的 128 张照片。将图片压缩包解压到 `data/`，检索不需要标注。若要复现第 5 节评测，请保留 `data/coco128.zip` 或解压后的 `data/coco128/labels/train2017/`。也可把示例路径换成自己的资料目录。原始数据和模型权重不随仓库分发。
 
 清单附有课程给出的 PDF 链接、本次使用的版本号和页数。SigLIP 原文首页没有版本号，该项留空。论文更新可能改变页码和分段数。只试用功能时可先导入少量文件。
 
@@ -127,6 +131,30 @@ python main.py --db data/archive.sqlite3 organize_papers data/inbox --topics "CV
 
 ![中文查询返回的图片及相似度](docs/images.png)
 
+#### 检索效果
+
+[30 个中文问题](assignment2/questions.csv) 覆盖六个研究方向，每题指定一篇目标论文。用开发组的 18 题排查问题，扩充中英文术语，并优先匹配长词。例如，“自编码器”整体匹配 autoencoder，避免先匹配到“编码器”。另用 12 题检查改动。两组均为自拟题，其他相关论文不计入目标命中。
+
+| 题组 | 方法 | 首位命中 | 前五命中 | 平均倒数排名 |
+| --- | --- | ---: | ---: | ---: |
+| 开发组 | 纯向量 | 3/18 | 10/18 | 0.344 |
+| 开发组 | 原词表 | 13/18 | 16/18 | 0.785 |
+| 开发组 | 扩充词表 | 17/18 | 18/18 | 0.963 |
+| 补充组 | 纯向量 | 1/12 | 4/12 | 0.221 |
+| 补充组 | 原词表 | 4/12 | 7/12 | 0.476 |
+| 补充组 | 扩充词表 | 7/12 | 9/12 | 0.683 |
+| 图像类别 | 中文类名 | 50/71 | 67/71 | 0.813 |
+
+COCO128 的图片和标注按文件名配对。图片 250、508 缺少标注，标注 656、659 缺少图片。检索覆盖 128 张图，评分只统计配对的 126 张，按[类别编号](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco128.yaml)逐一查询实际出现的 71 类。图片含有该类的标注框就算命中。以每个问题或类别首次命中的名次为 `r`，平均倒数排名为所有 `1/r` 的平均值。
+
+建库前请按课程清单题名或 arXiv 编号命名 PDF，完成两项导入后使用下列命令复现。题名中的冒号等符号可以用空格替代。评测只用文件名确认目标论文和匹配图片标注，排序只使用文件内容与查询。
+
+```bash
+python -m assignment2.evaluate
+```
+
+默认结果写入 `data/evaluation/`，可与[论文逐题名次](assignment2/paper_ranks.csv)和[图像逐类名次](assignment2/image_ranks.csv)核对。更换资料路径时可指定 `--papers`、`--db`、`--labels` 和 `--out`。其中 `--labels` 接受原始 ZIP 或标注目录。
+
 #### 检索耗时
 
 在同一台 Mac 上使用上述 50 篇论文，预热一次后依次执行 8 个问题，每个问题查询 3 次，取 24 次查询的中位数。不计入首次加载模型、下载或建库时间。
@@ -134,9 +162,9 @@ python main.py --db data/archive.sqlite3 organize_papers data/inbox --topics "CV
 | 版本 | 论文查询中位耗时 | 本地索引大小（含图片） |
 | --- | ---: | ---: |
 | [合并版](https://github.com/FoxyCarrot/bjtu-multimodal-learning/tree/e3014c61098801dffd3021bd90d2ff804a3b65bf) | 506 ms | 22 MiB |
-| 分批检索和文本缓存 | 61 ms | 35 MiB |
+| [分批检索和文本缓存](https://github.com/FoxyCarrot/bjtu-multimodal-learning/tree/80a35ac7fe9f6846b3b8c15403d512cae368471e) | 61 ms | 35 MiB |
 
-这 8 个问题的前 5 条结果在文件、页码、片段及输出得分上均一致。用 `python benchmark.py` 在本地已建好的索引上复测。机器、文献版本和索引规模都会影响耗时。
+上述两个版本使用相同的原词表。这 8 个问题的前 5 条结果在文件、页码、片段及输出得分上均一致。用 `python benchmark.py` 在本地已建好的索引上复测。机器、文献版本和索引规模都会影响耗时。
 
 ### 6. 测试
 

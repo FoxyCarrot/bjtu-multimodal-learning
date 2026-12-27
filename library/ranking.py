@@ -22,10 +22,24 @@ TERMS = {
 }
 
 
-def keywords(query):
+# Expand technical vocabulary, keeping the initial set for the ablation.
+EXTRA_TERMS = {
+    "生成器": "generator", "判别器": "discriminator", "对抗训练": "adversarial training",
+    "潜空间": "latent space", "流匹配": "flow matching", "自编码器": "autoencoder",
+    "掩码": "masked", "重建": "reconstruction", "像素": "pixel",
+    "最大熵": "maximum entropy", "离策略": "off-policy", "同策略": "on-policy",
+    "演员评论家": "actor-critic", "价值函数": "value function", "智能体": "agent",
+    "微调": "fine-tuning", "少样本": "few-shot", "零样本": "zero-shot",
+    "开放域": "open-domain", "问答": "question answering", "分割": "segmentation",
+    "动作控制": "control", "连续动作": "continuous actions", "骨干网络": "backbone",
+}
+FULL_TERMS = dict(sorted((TERMS | EXTRA_TERMS).items(), key=lambda pair: -len(pair[0])))
+
+
+def keywords(query, terms=FULL_TERMS):
     words = [w for w in re.findall(r"[a-z0-9][a-z0-9+-]*", query.lower())
              if len(w) >= 2 and w not in "the a an what is of how on and to for in are does with".split()]
-    for phrase, term in TERMS.items():
+    for phrase, term in terms.items():
         if phrase in query:
             words.append(term)
             query = query.replace(phrase, " ")
@@ -43,8 +57,8 @@ def prepare_passage(text):
     return body, 0.055 if references or numeric else 0.0
 
 
-def prepare_query(query):
-    words = keywords(query)
+def prepare_query(query, terms=FULL_TERMS):
+    words = keywords(query, terms)
     queries = [query]
     if words and re.search(r"[\u4e00-\u9fff]", query):
         queries.append(" ".join(words))
@@ -62,9 +76,9 @@ def term_bonus(body, patterns):
     return 0.065 * (matches / (3 * len(patterns)))
 
 
-def snippet(text, query, width=340):
+def snippet(text, query, width=340, *, terms=FULL_TERMS):
     text = unicodedata.normalize("NFKC", text).strip()
-    terms = keywords(query)
+    terms = keywords(query, terms)
     match = re.search(r"\babstract\b\s*[:.—-]?|摘\s*要", text, flags=re.I)
     if match and match.start() < 650:
         text = text[match.end():].strip() or text

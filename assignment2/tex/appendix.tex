@@ -22,11 +22,12 @@ python main.py search_image "(*@在雪地里滑雪的人@*)" -k 6 --html data/de
 python main.py add_paper "data/inbox/Mask R-CNN.pdf" --topics CV,NLP,RL --dry-run
 python main.py organize_papers data/inbox --topics CV,NLP,RL --dry-run
 python -m assignment2.compare
+python -m assignment2.evaluate
 python benchmark.py
 python -m unittest discover -s tests -p test_library.py
 \end{lstlisting}
 
-对照脚本使用默认索引和原始论文目录，输出两种论文排序的前三条、主题变化清单和三组图片查询的前六条。计时脚本测量当前版本的查询中位耗时。
+保留 \texttt{data/coco128.zip} 或解压后的标注。名次写入 \texttt{data/evaluation/}，题目和指定论文见 \texttt{assignment2/questions.csv}。
 
 \subsection*{A.3\quad 分批检索与同篇去重}
 

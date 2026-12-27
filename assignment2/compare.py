@@ -32,22 +32,32 @@ def check_inputs(con, root):
     print("资料库：{papers} 篇论文，{pages} 页，{chunks} 个片段，{images} 张图片".format(**counts))
 
 
-def compare_rankings(con):
+def dense_ranker(con):
     # 纯向量基线只使用原问题，按每篇论文的最大片段相似度排序。
     rows = con.execute("SELECT path,page,vec FROM parts WHERE page IS NOT NULL "
                        "ORDER BY path,page,rowid").fetchall()
     vectors = np.stack([np.frombuffer(v, dtype="<f4") for _, _, v in rows])
-    for q in ("目标检测算法", "图像分类中的残差连接", "Transformer 的核心架构是什么？"):
+
+    def rank(q):
         dense = vectors @ embed_text([q], query=True)[0]
-        print(q)
         seen = set()
         for i in dense.argsort()[::-1]:
             path, page, _ = rows[i]
             if path not in seen:
                 seen.add(path)
-                print(f"  纯向量 {len(seen)}  第 {page} 页  {Path(path).name}")
-                if len(seen) == 3:
-                    break
+                yield path, page
+
+    return rank
+
+
+def compare_rankings(con):
+    rank = dense_ranker(con)
+    for q in ("目标检测算法", "图像分类中的残差连接", "Transformer 的核心架构是什么？"):
+        print(q)
+        for i, (path, page) in enumerate(rank(q), 1):
+            print(f"  纯向量 {i}  第 {page} 页  {Path(path).name}")
+            if i == 3:
+                break
         for i, r in enumerate(search(con, "paper", q, 3), 1):
             print(f"  综合排序 {i}  第 {r['page']} 页  {Path(r['path']).name}")
 
